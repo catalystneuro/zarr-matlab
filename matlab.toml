@@ -1,0 +1,18 @@
+name = "zarr-matlab"
+
+# The package is built from build/package, which the "stage" task in
+# buildfile.m fills with +zarr, examples, README.md and LICENSE. The release
+# workflow copies the MEX binaries of every platform into +zarr/+internal
+# before it runs the package task.
+[[package]]
+name = "zarr"
+display-name = "Zarr v3"
+version = "0.4.1"
+id = "7db4372e-2f14-4a52-9d5a-6a4bd3b6a501"
+package-root = "build/package"
+summary = "Read and write Zarr v3 arrays natively in MATLAB"
+preview-image-file = "docs/assets/logo-400.png"
+release-compatibility = ">=23.1.*"
+output-file-name = "zarr-matlab.mltbx"
+output-folder = "release"
+provider = {name = "Ben Dichter", organization = "CatalystNeuro"}

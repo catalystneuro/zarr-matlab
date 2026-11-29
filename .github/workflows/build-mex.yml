@@ -56,11 +56,23 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/')
     needs: build
-    runs-on: ubuntu-latest
+    # On Linux and Windows, MATLAB R2026b Update 1 crashes while exiting after
+    # buildtool has opened the matlab.toml project, which fails the step after
+    # a successful build. The macOS build exits normally, and the package
+    # holds the MEX binaries of every platform, so it can be built on macOS.
+    runs-on: macos-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in matlab.toml
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("matlab.toml", "rb"))["package"][0]["version"])')
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error file=matlab.toml::Tag ${GITHUB_REF_NAME} does not match the package version ${version} in matlab.toml."
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -70,14 +82,25 @@ jobs:
           for d in mex-*; do (cd "$d" && zip -r "../zarr-matlab-$d.zip" .); done
           cd ..
           cp artifacts/mex-*/* +zarr/+internal/
+      # PackageTask needs R2026b or later.
       - name: Set up MATLAB
         uses: matlab-actions/setup-matlab@v3
         with:
-          cache: true
+          release: latest
       - name: Build .mltbx (all platform binaries included)
         uses: matlab-actions/run-command@v3
         with:
-          command: cd(getenv('GITHUB_WORKSPACE')); addpath(fullfile(pwd, 'tools')); package_toolbox
+          command: buildtool package
+      - name: Name the package after its version
+        run: |
+          mv release/zarr-matlab.mltbx "zarr-matlab-${VERSION}.mltbx"
+          unzip -l "zarr-matlab-${VERSION}.mltbx" | tee contents.txt
+          for ext in mexa64 mexw64 mexmaca64; do
+            if ! grep -q "+zarr/+internal/.*\.${ext}$" contents.txt; then
+              echo "::error::The package has no .${ext} MEX binaries."
+              exit 1
+            fi
+          done
       - uses: softprops/action-gh-release@v3
         with:
           files: |
