@@ -17,7 +17,7 @@ authors:
 license: MIT
 repository-code: "https://github.com/catalystneuro/zarr-matlab"
 url: "https://catalystneuro.github.io/zarr-matlab/"
-version: 0.4.0
+version: 0.4.1
 date-released: "2026-11-29"
 keywords:
   - Zarr
