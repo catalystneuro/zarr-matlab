@@ -75,7 +75,7 @@ function libs = rustSystemLibs()
 % `cargo rustc -- --print native-static-libs` reports for each target).
 if ispc
     libs = {'-lkernel32', '-ladvapi32', '-lntdll', '-luserenv', '-lws2_32', ...
-            '-ldbghelp', '-lbcrypt'};
+            '-ldbghelp', '-lbcrypt', '-lsynchronization'};
 elseif ismac
     libs = {'-liconv'};
 else

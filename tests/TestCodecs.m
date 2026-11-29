@@ -119,7 +119,7 @@ classdef TestCodecs < matlab.unittest.TestCase
             tc.assumeTrue(~isempty(which('zarr.internal.pcodec_mex')), 'pcodec MEX not built');
             A = round(1000 * sin((1:4000)' / 40));
             for codec = {zarr.codecs.PcodecCodec(0), zarr.codecs.PcodecCodec(12), ...
-                    zarr.codecs.PcodecCodec(8, EqualPagesUpTo=7)}
+                    zarr.codecs.PcodecCodec(8, EqualPagesUpTo=500)}
                 p = tc.makePipeline({codec{1}, zarr.codecs.Crc32cCodec()}, "float64", 4000);
                 bytes = p.encode(A);
                 tc.verifyLessThan(numel(bytes), 8 * 4000 / 2);
