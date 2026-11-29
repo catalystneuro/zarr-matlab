@@ -1,5 +1,5 @@
 name: Static compression libraries
-description: Build (or restore from cache) static zstd and c-blosc into ./native
+description: Build (or restore from cache) static zstd, c-blosc, and cpcodec into ./native
 
 inputs:
   zstd-tag:
@@ -8,6 +8,9 @@ inputs:
   blosc-tag:
     description: c-blosc git tag
     default: v1.21.6
+  pcodec-tag:
+    description: pcodec git tag (the cpcodec static library comes from its pco_c crate)
+    default: v1.1.0
 
 runs:
   using: composite
@@ -17,9 +20,9 @@ runs:
       uses: actions/cache@v6
       with:
         path: native
-        key: native-${{ runner.os }}-${{ runner.arch }}-${{ inputs.zstd-tag }}-${{ inputs.blosc-tag }}-v2
+        key: native-${{ runner.os }}-${{ runner.arch }}-${{ inputs.zstd-tag }}-${{ inputs.blosc-tag }}-${{ inputs.pcodec-tag }}-v3
 
-    - name: Build static zstd and c-blosc
+    - name: Build static zstd, c-blosc, and cpcodec
       if: steps.libcache.outputs.cache-hit != 'true'
       shell: bash
       run: |
@@ -37,3 +40,16 @@ runs:
           -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$PWD/native"
         cmake --build ../blosc-build --config Release -j4
         cmake --install ../blosc-build --config Release
+        # pcodec's C bindings (pco_c) are a Rust crate; every GitHub runner
+        # image ships cargo. The static library lands in native/lib and the
+        # headers in native/include, next to zstd and blosc.
+        git clone --depth 1 --branch "${{ inputs.pcodec-tag }}" https://github.com/pcodec/pcodec.git ../pcodec-src
+        (cd ../pcodec-src && cargo build --release -p cpcodec)
+        (cd ../pcodec-src/pco_c && cargo rustc --release --crate-type staticlib -- --print native-static-libs 2>&1 | grep native-static-libs || true)
+        mkdir -p native/lib native/include
+        if [ -f ../pcodec-src/target/release/cpcodec.lib ]; then
+          cp ../pcodec-src/target/release/cpcodec.lib native/lib/
+        else
+          cp ../pcodec-src/target/release/libcpcodec.a native/lib/
+        fi
+        cp ../pcodec-src/pco_c/include/cpcodec.h ../pcodec-src/pco_c/include/cpcodec_generated.h native/include/

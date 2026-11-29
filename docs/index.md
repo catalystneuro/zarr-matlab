@@ -24,7 +24,7 @@ block = z(1:100, end-99:end);                  % reads only the chunks it needs
 
 **Toolbox (recommended):** download `zarr-matlab-<version>.mltbx` from the
 [latest release](https://github.com/catalystneuro/zarr-matlab/releases/latest)
-and double-click it. Prebuilt `zstd`/`blosc`/`crc32c` codecs for Linux,
+and double-click it. Prebuilt `zstd`/`blosc`/`pcodec`/`crc32c` codecs for Linux,
 Windows, and Apple Silicon are included.
 
 **From source:** clone the repo and add its root (the folder *containing*

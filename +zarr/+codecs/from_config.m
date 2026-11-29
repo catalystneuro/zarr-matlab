@@ -35,6 +35,8 @@ switch name
         codec = zarr.codecs.ZlibCodec.fromConfig(cfg);
     case "numcodecs.shuffle"
         codec = zarr.codecs.ShuffleCodec.fromConfig(cfg);
+    case "numcodecs.pcodec"
+        codec = zarr.codecs.PcodecCodec.fromConfig(cfg);
     otherwise
         codec = zarr.codecs.UnsupportedCodec(name, string(jsonencode(entry)));
 end
