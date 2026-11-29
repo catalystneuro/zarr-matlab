@@ -104,6 +104,57 @@ classdef TestCodecs < matlab.unittest.TestCase
                 'trailing partial element unshuffled');
         end
 
+        function pcodecAllDtypes(tc, dtype)
+            tc.assumeTrue(~isempty(which('zarr.internal.pcodec_mex')), 'pcodec MEX not built');
+            tc.assumeFalse(ismember(dtype, ["bool", "complex64", "complex128"]), ...
+                'not a pcodec data type');
+            for shape = {[], 17, [6 5], [3 4 2]}
+                p = tc.makePipeline({zarr.codecs.PcodecCodec()}, dtype, shape{1});
+                A = tc.sample(dtype, shape{1});
+                tc.verifyEqual(p.decode(p.encode(A)), A);
+            end
+        end
+
+        function pcodecOptions(tc)
+            tc.assumeTrue(~isempty(which('zarr.internal.pcodec_mex')), 'pcodec MEX not built');
+            A = round(1000 * sin((1:4000)' / 40));
+            for codec = {zarr.codecs.PcodecCodec(0), zarr.codecs.PcodecCodec(12), ...
+                    zarr.codecs.PcodecCodec(8, EqualPagesUpTo=7)}
+                p = tc.makePipeline({codec{1}, zarr.codecs.Crc32cCodec()}, "float64", 4000);
+                bytes = p.encode(A);
+                tc.verifyLessThan(numel(bytes), 8 * 4000 / 2);
+                tc.verifyEqual(p.decode(bytes), A);
+            end
+        end
+
+        function pcodecConfigRoundTrip(tc)
+            entry = jsondecode(['{"name":"numcodecs.pcodec","configuration":' ...
+                '{"level":3,"mode_spec":"classic","delta_spec":"no_op",' ...
+                '"delta_encoding_order":null,"equal_pages_up_to":1000}}']);
+            c = zarr.codecs.from_config(entry);
+            tc.verifyClass(c, 'zarr.codecs.PcodecCodec');
+            tc.verifyEqual(c.configuration(), struct('level', 3, ...
+                'mode_spec', "classic", 'delta_spec', "no_op", 'equal_pages_up_to', 1000));
+            % Settings the C interface cannot write are refused on encode only.
+            p = tc.makePipeline({c}, "int32", 10);
+            tc.verifyError(@() p.encode(int32(1:10)'), "zarr:CodecError");
+            tc.verifyEqual(zarr.codecs.PcodecCodec().configuration(), struct('level', 8));
+        end
+
+        function pcodecRejectsUnsupportedDtypes(tc)
+            for dtype = ["bool", "complex64", "string"]
+                tc.verifyError(@() tc.makePipeline({zarr.codecs.PcodecCodec()}, dtype, 4), ...
+                    "zarr:InvalidCodecs");
+            end
+        end
+
+        function pcodecRejectsWrongCount(tc)
+            tc.assumeTrue(~isempty(which('zarr.internal.pcodec_mex')), 'pcodec MEX not built');
+            bytes = tc.makePipeline({zarr.codecs.PcodecCodec()}, "int16", 10).encode(int16(1:10)');
+            p = tc.makePipeline({zarr.codecs.PcodecCodec()}, "int16", 12);
+            tc.verifyError(@() p.decode(bytes), "zarr:CodecError");
+        end
+
         function shardingPipelineRoundTrip(tc)
             info = zarr.internal.dtype_info("float64");
             sh = zarr.codecs.ShardingCodec([2 3], ...

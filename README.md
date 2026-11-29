@@ -39,7 +39,7 @@ written by either implementation reads back identically in the other.
 **Easiest:** download `zarr-matlab-<version>.mltbx` from the
 [latest release](https://github.com/catalystneuro/zarr-matlab/releases/latest)
 and double-click it (or `matlab.addons.install(...)`). It includes prebuilt
-`zstd`/`blosc`/`crc32c` MEX codecs for Linux, Windows, and Apple Silicon.
+`zstd`/`blosc`/`pcodec`/`crc32c` MEX codecs for Linux, Windows, and Apple Silicon.
 
 **From source:** clone and add the repo root (the folder *containing* `+zarr`)
 to your MATLAB path:
@@ -52,7 +52,7 @@ run tools/build_mex.m   % MEX codecs: needs a C compiler + libzstd / libblosc
 Requires MATLAB R2023a or newer with a JVM (used for gzip compression).
 R2023a is the release that added brace indexing for `dictionary`, which
 node attributes rely on.
-Everything except the `zstd`/`blosc` codecs works without the MEX binaries;
+Everything except the `zstd`/`blosc`/`pcodec` codecs works without the MEX binaries;
 opening data that needs them produces a clear error naming the missing codec.
 Intel-Mac users must build the MEX locally (no CI runners exist for maci64).
 

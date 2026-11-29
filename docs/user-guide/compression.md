@@ -25,6 +25,7 @@ assert(isequal(size(z(:, :)), [100 100]))
 | crc32c | `zarr.codecs.Crc32cCodec()` | 4-byte checksum, verified on read |
 | transpose | `zarr.codecs.TransposeCodec(order)` | 0-based dimension permutation |
 | bytes | `zarr.codecs.BytesCodec(endian)` | serializer; `"little"` (default) or `"big"` |
+| numcodecs.pcodec | `zarr.codecs.PcodecCodec(level, EqualPagesUpTo=n)` | serializer for integer and float data; levels 0–12, default 8; see [pcodec](#pcodec) |
 
 ```matlab
 zb = zarr.create(store, [64 64], "single", ChunkShape=[32 32], Path="b", ...
@@ -34,15 +35,55 @@ zb(:, :) = p;
 assert(isequal(zb(:, :), p))
 ```
 
+## pcodec
+
+[pcodec](https://github.com/pcodec/pcodec) (pco) is a lossless compressor
+built for numeric data. It often compresses integer and floating-point
+arrays much better than zstd or blosc, especially smooth signals and
+integer data with a small range. It is a serializer, so it takes the place
+of the `bytes` codec. Compressors such as zstd may still follow it.
+
+```matlab
+zp = zarr.create(store, [10000 4], "int16", ChunkShape=[5000 4], Path="p", ...
+    Codecs={zarr.codecs.PcodecCodec(8)});
+zp(:, :) = int16(round(1000 * sin((1:10000)' / 50) * [1 2 3 4]));
+assert(isequal(zp(1:3, 1), int16(round(1000 * sin((1:3)' / 50)))))
+```
+
+The codec matches `PCodec` in numcodecs, so zarr-python reads and writes
+the same arrays (`zarr.codecs.numcodecs.PCodec`, which needs the `pcodec`
+Python package). It supports int8–int64, uint8–uint64, float16, float32,
+and float64.
+
+zarr-matlab reads pcodec chunks written with any settings. Writing supports
+the `level` and `equal_pages_up_to` settings. Writing to an array that uses
+any other `mode_spec` or `delta_spec` than `"auto"` raises
+`zarr:CodecError`, because pcodec's C interface does not expose those
+settings yet.
+
 ## MEX codecs
 
-`zstd` and `blosc` (and a fast `crc32c`) are implemented as small MEX
-binaries. Toolbox installs include them prebuilt for Linux, Windows, and
+`zstd`, `blosc`, and `pcodec` (and a fast `crc32c`) are implemented as
+small MEX binaries. Toolbox installs include them prebuilt for Linux, Windows, and
 Apple Silicon; source installs build them once:
 
 ```text
 >> run tools/build_mex.m     % needs a C compiler + libzstd / libblosc
 ```
+
+The pcodec MEX also needs the static `cpcodec` library from pcodec's
+`pco_c` crate, which Rust's `cargo` builds:
+
+```text
+git clone --branch v1.1.0 https://github.com/pcodec/pcodec
+cd pcodec && cargo build --release -p cpcodec
+```
+
+Copy `target/release/libcpcodec.a` (`cpcodec.lib` on Windows) into a
+`lib/` folder and `pco_c/include/*.h` into an `include/` folder under one
+prefix, and set the `ZARR_MATLAB_PCODEC` environment variable to that
+prefix before running `build_mex`. Without it, `build_mex` skips pcodec
+with a warning and builds the other codecs.
 
 Everything else — including gzip — works without them; opening data that
 needs a missing MEX raises `zarr:MissingMex` naming the codec. Note that
