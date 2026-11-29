@@ -12,6 +12,9 @@ id = "7db4372e-2f14-4a52-9d5a-6a4bd3b6a501"
 package-root = "build/package"
 summary = "Read and write Zarr v3 arrays natively in MATLAB"
 preview-image-file = "docs/assets/logo-400.png"
+# Relative to the project root, like the other paths here; the file must be
+# inside the package root.
+getting-started-file = "build/package/examples/getting_started.m"
 release-compatibility = ">=23.1.*"
 output-file-name = "zarr-matlab.mltbx"
 output-folder = "release"
