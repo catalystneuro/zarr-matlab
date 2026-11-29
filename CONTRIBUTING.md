@@ -46,7 +46,9 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
 - `build-mex.yml` — builds relocatable MEX binaries on all platforms. On a
   `v*` tag it also copies them into `+zarr/+internal`, runs
   `buildtool package` on macOS with MATLAB R2026b or later, and attaches the
-  `.mltbx` and the per-platform MEX archives to a GitHub release.
+  `.mltbx` and the per-platform MEX archives to a GitHub release. A run
+  started by hand (`gh workflow run build-mex.yml --ref <branch>`) builds
+  the same `.mltbx` and uploads it as the `mltbx` artifact of the run.
 - Caches: `ci.yml` caches the MATLAB install, the pip packages and the
   static compression libraries. GitHub removes a cache that has not been
   restored for 7 days, and a cache saved by a pull request run can be
