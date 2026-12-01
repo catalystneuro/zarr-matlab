@@ -96,11 +96,13 @@ jobs:
         run: |
           mv release/zarr-matlab.mltbx "zarr-matlab-${VERSION}.mltbx"
           unzip -l "zarr-matlab-${VERSION}.mltbx" | tee contents.txt
-          for ext in mexa64 mexw64 mexmaca64; do
-            if ! grep -q "+zarr/+internal/.*\.${ext}$" contents.txt; then
-              echo "::error::The package has no .${ext} MEX binaries."
-              exit 1
-            fi
+          for codec in blosc crc32c pcodec zstd; do
+            for ext in mexa64 mexw64 mexmaca64; do
+              if ! grep -q "+zarr/+internal/${codec}_mex\.${ext}$" contents.txt; then
+                echo "::error::The package has no ${codec}_mex.${ext}."
+                exit 1
+              fi
+            done
           done
       - uses: actions/upload-artifact@v7
         with:
