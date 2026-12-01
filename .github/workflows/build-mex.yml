@@ -1,14 +1,21 @@
 name: Build MEX binaries
 
-# Builds relocatable MEX codecs (zstd, blosc, crc32c) for every platform by
-# compiling natively on each runner against statically-linked zstd/c-blosc.
+# Builds relocatable MEX codecs (zstd, blosc, crc32c, pcodec) for every
+# platform by compiling natively on each runner against statically linked
+# libraries, then packages the toolbox with the binaries of every platform.
+# A run started by hand uploads the .mltbx as the "mltbx" artifact.
+# prepare-release.yml calls this workflow with the version to release.
 # Note: Intel macOS (mexmaci64) is not built here — GitHub retired Intel
 # macOS runners; Intel Mac users build locally with tools/build_mex.m.
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+  workflow_call:
+    inputs:
+      version:
+        description: "Package version to write into matlab.toml before packaging; empty keeps the version in matlab.toml"
+        type: string
+        default: ""
 
 jobs:
   build:
@@ -53,31 +60,28 @@ jobs:
           path: +zarr/+internal/*.mex*
           if-no-files-found: error
 
-  # On a v* tag this job creates the GitHub release. A run started by hand
-  # builds the same .mltbx and uploads it as the "mltbx" artifact only.
-  release:
+  package:
     needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
-      - name: Read the version in matlab.toml and check it against the tag
+      - name: Set the version
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("matlab.toml", "rb"))["package"][0]["version"])')
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
-            echo "::error file=matlab.toml::Tag ${GITHUB_REF_NAME} does not match the package version ${version} in matlab.toml."
-            exit 1
+          if [ -n "$VERSION" ]; then
+            python3 .github/scripts/set_package_version.py "$VERSION"
           fi
+          version=$(python3 .github/scripts/set_package_version.py)
           echo "VERSION=${version}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-      - name: Package per-platform archives and bundle MEX into the toolbox
+          pattern: mex-*
+      - name: Zip the per-platform MEX binaries and bundle them into the toolbox
         run: |
-          cd artifacts
-          for d in mex-*; do (cd "$d" && zip -r "../zarr-matlab-$d.zip" .); done
-          cd ..
+          mkdir -p mex-archives
+          for d in artifacts/mex-*; do (cd "$d" && zip -r "../../mex-archives/zarr-matlab-$(basename "$d").zip" .); done
           cp artifacts/mex-*/* +zarr/+internal/
       # PackageTask needs R2026b or later.
       - name: Set up MATLAB
@@ -107,9 +111,8 @@ jobs:
           name: mltbx
           path: zarr-matlab-*.mltbx
           if-no-files-found: error
-      - uses: softprops/action-gh-release@v3
-        if: startsWith(github.ref, 'refs/tags/')
+      - uses: actions/upload-artifact@v7
         with:
-          files: |
-            artifacts/zarr-matlab-mex-*.zip
-            zarr-matlab-*.mltbx
+          name: mex-archives
+          path: mex-archives/*.zip
+          if-no-files-found: error
