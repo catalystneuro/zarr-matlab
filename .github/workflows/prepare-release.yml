@@ -1,0 +1,149 @@
+name: Prepare release
+
+# Run by hand on main with a version or a bump. The workflow builds the MEX
+# binaries and the .mltbx for that version, commits the version to
+# matlab.toml and CITATION.cff on main, tags that commit and creates a draft
+# GitHub release with the files attached. Publishing the draft is left to a
+# maintainer. With dry_run, nothing is pushed and no release is created.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version in major.minor.patch form; leave empty to use bump"
+        type: string
+        default: ""
+      bump:
+        description: "Part of the latest release's version to increase when no version is given"
+        type: choice
+        options: ["", patch, minor, major]
+        default: ""
+      dry_run:
+        description: "Build and commit without pushing or creating a release"
+        type: boolean
+        default: false
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Determine the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Determine and check the version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" != "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow on main, not on ${GITHUB_REF_NAME}, or set dry_run."
+            exit 1
+          fi
+          latestTag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          latest=${latestTag#v}
+          if [ -n "$VERSION" ]; then
+            version=${VERSION#v}
+          elif [ -n "$BUMP" ]; then
+            IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+            case "$BUMP" in
+              major) version="$((major + 1)).0.0" ;;
+              minor) version="${major}.$((minor + 1)).0" ;;
+              patch) version="${major}.${minor}.$((patch + 1))" ;;
+            esac
+          else
+            echo "::error::Give a version or a bump."
+            exit 1
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version '$version' is not in major.minor.patch form."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v${version}" > /dev/null; then
+            echo "::error::Tag v${version} already exists."
+            exit 1
+          fi
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)" != "$version" ]; then
+            echo "::error::Version ${version} is not later than the latest release ${latest}."
+            exit 1
+          fi
+          echo "Releasing ${version} (latest release: ${latest:-none})"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: version
+    uses: ./.github/workflows/build-mex.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    name: Commit, tag and create a draft release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # The version commit goes on top of the commit that was built. Pushing it
+      # to main is a fast-forward only while main has not moved since the run
+      # started; otherwise the push fails and the run is repeated.
+      # DEPLOY_KEY is needed only if main is protected. Without it, checkout
+      # uses the workflow's token.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
+      - name: Commit the version and tag it
+        run: |
+          python3 .github/scripts/set_package_version.py "$VERSION"
+          bash .github/scripts/update_citation.sh "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add matlab.toml CITATION.cff
+          # When both files already hold this version and today's date, the
+          # commit that was built is tagged as it is.
+          if git diff --cached --quiet; then
+            echo "matlab.toml and CITATION.cff already hold ${VERSION}; tagging $(git rev-parse --short HEAD)."
+          else
+            git commit -m "chore: release ${VERSION}"
+          fi
+          git tag -a "v${VERSION}" -m "Release v${VERSION}"
+          git show --stat HEAD
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-files
+          merge-multiple: true
+          pattern: "{mltbx,mex-archives}"
+      - name: Push the commit and the tag
+        if: inputs.dry_run != true
+        run: |
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            git push origin "HEAD:refs/heads/main"
+          fi
+          git push origin "v${VERSION}"
+      - name: Create the draft release
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${VERSION}" release-files/* \
+            --draft --verify-tag --title "v${VERSION}" --generate-notes
+      - name: Show what a release would contain
+        if: inputs.dry_run == true
+        run: |
+          echo "Dry run: nothing was pushed and no release was created."
+          ls -la release-files

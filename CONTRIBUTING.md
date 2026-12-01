@@ -43,12 +43,12 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
 ## CI
 
 - `ci.yml` — test matrix (Linux/Windows/macOS × latest, plus R2023a).
-- `build-mex.yml` — builds relocatable MEX binaries on all platforms. On a
-  `v*` tag it also copies them into `+zarr/+internal`, runs
-  `buildtool package` with MATLAB R2026b or later, and attaches the
-  `.mltbx` and the per-platform MEX archives to a GitHub release. A run
-  started by hand (`gh workflow run build-mex.yml --ref <branch>`) builds
-  the same `.mltbx` and uploads it as the `mltbx` artifact of the run.
+- `build-mex.yml` — builds relocatable MEX binaries on all platforms, copies
+  them into `+zarr/+internal` and runs `buildtool package` with MATLAB
+  R2026b or later. A run started by hand
+  (`gh workflow run build-mex.yml --ref <branch>`) uploads the `.mltbx` as
+  the `mltbx` artifact of the run.
+- `prepare-release.yml` — prepares a release; see [Releasing](#releasing).
 - Caches: `ci.yml` caches the MATLAB install, the pip packages and the
   static compression libraries. GitHub removes a cache that has not been
   restored for 7 days, and a cache saved by a pull request run can be
@@ -60,12 +60,29 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
 
 ## Releasing
 
-1. Set the new version in `matlab.toml` (`[[package]] version`), and in
-   `version` and `date-released` in `CITATION.cff` and the citation in
-   `README.md`. Merge that change into `main`.
-2. Tag the merge commit with `v<version>` and push the tag. The release job
-   in `build-mex.yml` stops if the tag differs from the version in
-   `matlab.toml`.
+Run the **Prepare release** workflow (`prepare-release.yml`) on `main`, from
+the Actions tab or with
+`gh workflow run prepare-release.yml --ref main -f bump=minor` (or
+`-f version=1.2.3`). It:
+
+1. checks the version: it must be later than the latest `v*` tag, and its
+   tag must not exist;
+2. runs `build-mex.yml`, which builds the MEX binaries on every platform and
+   packages `zarr-matlab-<version>.mltbx` with that version;
+3. sets the version in `matlab.toml` and the version and release date in
+   `CITATION.cff` (`.github/scripts/set_package_version.py` and
+   `.github/scripts/update_citation.sh`), commits them to `main` as
+   `chore: release <version>` if they changed, and tags that commit
+   `v<version>`;
+4. creates a draft GitHub release with the `.mltbx` and the per-platform MEX
+   archives attached and GitHub's generated notes. Edit the notes and
+   publish the draft.
+
+The push to `main` fails if `main` moved after the run started; run the
+workflow again. `-f dry_run=true` builds and commits without pushing or
+creating a release, also on other branches. The workflow pushes with the
+`DEPLOY_KEY` secret when it is set, which is needed only if `main` is
+protected.
 
 `matlab.toml` defines the package: its name `zarr` (a MATLAB identifier, as
 the MATLAB Package Manager requires), its `id`, which must stay the same so
