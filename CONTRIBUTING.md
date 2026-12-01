@@ -43,8 +43,12 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
 ## CI
 
 - `ci.yml` — test matrix (Linux/Windows/macOS × latest, plus R2023a).
-- `build-mex.yml` — builds relocatable MEX binaries on all platforms;
-  attaches archives and the `.mltbx` to releases on `v*` tags.
+- `build-mex.yml` — builds relocatable MEX binaries on all platforms. On a
+  `v*` tag it also copies them into `+zarr/+internal`, runs
+  `buildtool package` with MATLAB R2026b or later, and attaches the
+  `.mltbx` and the per-platform MEX archives to a GitHub release. A run
+  started by hand (`gh workflow run build-mex.yml --ref <branch>`) builds
+  the same `.mltbx` and uploads it as the `mltbx` artifact of the run.
 - Caches: `ci.yml` caches the MATLAB install, the pip packages and the
   static compression libraries. GitHub removes a cache that has not been
   restored for 7 days, and a cache saved by a pull request run can be
@@ -53,3 +57,19 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
   opening or pushing to pull requests. They then restore `main`'s caches
   instead of each saving its own copy, about 6 GB per run against the
   repository's 10 GB cache limit.
+
+## Releasing
+
+1. Set the new version in `matlab.toml` (`[[package]] version`), and in
+   `version` and `date-released` in `CITATION.cff` and the citation in
+   `README.md`. Merge that change into `main`.
+2. Tag the merge commit with `v<version>` and push the tag. The release job
+   in `build-mex.yml` stops if the tag differs from the version in
+   `matlab.toml`.
+
+`matlab.toml` defines the package: its name `zarr` (a MATLAB identifier, as
+the MATLAB Package Manager requires), its `id`, which must stay the same so
+installs upgrade in place, and its release compatibility. `buildtool stage`
+copies `+zarr`, `examples`, `README.md` and `LICENSE` into `build/package`;
+`buildtool package` (R2026b or later) builds `release/zarr-matlab.mltbx` from
+that folder.

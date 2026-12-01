@@ -53,14 +53,23 @@ jobs:
           path: +zarr/+internal/*.mex*
           if-no-files-found: error
 
+  # On a v* tag this job creates the GitHub release. A run started by hand
+  # builds the same .mltbx and uploads it as the "mltbx" artifact only.
   release:
-    if: startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Read the version in matlab.toml and check it against the tag
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("matlab.toml", "rb"))["package"][0]["version"])')
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error file=matlab.toml::Tag ${GITHUB_REF_NAME} does not match the package version ${version} in matlab.toml."
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -70,15 +79,36 @@ jobs:
           for d in mex-*; do (cd "$d" && zip -r "../zarr-matlab-$d.zip" .); done
           cd ..
           cp artifacts/mex-*/* +zarr/+internal/
+      # PackageTask needs R2026b or later.
       - name: Set up MATLAB
         uses: matlab-actions/setup-matlab@v3
         with:
-          cache: true
+          release: latest
+      # Loading the matlab.toml project starts a recent-projects task in
+      # MATLAB R2026b that runs some seconds later. On Linux and Windows,
+      # MATLAB aborts with exit code 1 if it exits before that task has run.
+      # Pauses of 10 s and longer let it run; 15 s leaves a margin.
       - name: Build .mltbx (all platform binaries included)
         uses: matlab-actions/run-command@v3
         with:
-          command: cd(getenv('GITHUB_WORKSPACE')); addpath(fullfile(pwd, 'tools')); package_toolbox
+          command: buildtool package; pause(15)
+      - name: Name the package after its version
+        run: |
+          mv release/zarr-matlab.mltbx "zarr-matlab-${VERSION}.mltbx"
+          unzip -l "zarr-matlab-${VERSION}.mltbx" | tee contents.txt
+          for ext in mexa64 mexw64 mexmaca64; do
+            if ! grep -q "+zarr/+internal/.*\.${ext}$" contents.txt; then
+              echo "::error::The package has no .${ext} MEX binaries."
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mltbx
+          path: zarr-matlab-*.mltbx
+          if-no-files-found: error
       - uses: softprops/action-gh-release@v3
+        if: startsWith(github.ref, 'refs/tags/')
         with:
           files: |
             artifacts/zarr-matlab-mex-*.zip
