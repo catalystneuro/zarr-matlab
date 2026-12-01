@@ -57,11 +57,7 @@ jobs:
   # builds the same .mltbx and uploads it as the "mltbx" artifact only.
   release:
     needs: build
-    # On Linux and Windows, MATLAB R2026b Update 1 crashes while exiting after
-    # buildtool has opened the matlab.toml project, which fails the step after
-    # a successful build. The macOS build exits normally, and the package
-    # holds the MEX binaries of every platform, so it can be built on macOS.
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
@@ -88,10 +84,14 @@ jobs:
         uses: matlab-actions/setup-matlab@v3
         with:
           release: latest
+      # Loading the matlab.toml project starts a recent-projects task in
+      # MATLAB R2026b that runs some seconds later. On Linux and Windows,
+      # MATLAB aborts with exit code 1 if it exits before that task has run.
+      # Pauses of 10 s and longer let it run; 15 s leaves a margin.
       - name: Build .mltbx (all platform binaries included)
         uses: matlab-actions/run-command@v3
         with:
-          command: buildtool package
+          command: buildtool package; pause(15)
       - name: Name the package after its version
         run: |
           mv release/zarr-matlab.mltbx "zarr-matlab-${VERSION}.mltbx"
