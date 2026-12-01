@@ -10,6 +10,10 @@ function plan = buildfile
 %   platform; the release workflow collects them for every platform.
 
     plan = buildplan(localfunctions);
+
+    % buildtool skips a task whose inputs and outputs are unchanged since its
+    % last run, so the inputs list everything that stageTask copies.
+    plan("stage").Inputs = ["+zarr", "examples", "README.md", "LICENSE"];
     plan("stage").Outputs = "build/package";
 
     % PackageTask exists from R2026b. Adding it only there keeps the other
