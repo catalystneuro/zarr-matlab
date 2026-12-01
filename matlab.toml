@@ -7,7 +7,7 @@ name = "zarr-matlab"
 [[package]]
 name = "zarr"
 display-name = "Zarr v3"
-version = "0.4.1"
+version = "0.5.0"
 id = "7db4372e-2f14-4a52-9d5a-6a4bd3b6a501"
 package-root = "build/package"
 summary = "Read and write Zarr v3 arrays natively in MATLAB"
