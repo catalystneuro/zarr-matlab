@@ -85,6 +85,17 @@ CASES = [
     # numcodecs extension codecs (zlib framing, byte shuffle)
     ("zlib5", "float64", (8, 6), (4, 3), {"compressors": ["zlib5"]}),
     ("shuffle_zlib", "int32", (10,), (4,), {"compressors": ["shuffle4", "zlib1"]}),
+    # numcodecs.pcodec serializer (MEX-backed in MATLAB). MATLAB reads every
+    # pcodec setting but writes only auto mode/delta, so it mirrors
+    # pco_classic with default settings.
+    ("pco_f64", "float64", (10, 8), (4, 3), {"serializer": "pcodec"}),
+    ("pco_i32_l12", "int32", (20,), (7,), {"serializer": "pcodec12_pages3"}),
+    ("pco_f16", "float16", (11,), (4,), {"serializer": "pcodec"}),
+    ("pco_u64", "uint64", (6,), (4,),
+     {"serializer": "pcodec", "fill_value": 2**60, "partial": (3,)}),
+    ("pco_classic", "uint16", (9, 3), (4, 2), {"serializer": "pcodec_classic"}),
+    ("pco_shard", "float64", (8, 8), (2, 4), {"shards": (4, 8), "serializer": "pcodec"}),
+    ("pco_zstd", "int16", (12,), (5,), {"serializer": "pcodec", "compressors": ["zstd"]}),
 ]
 
 
@@ -163,6 +174,16 @@ def build_codec_kwargs(spec):
         kwargs["compressors"] = ()
     if spec.get("serializer") == "bytes_be":
         kwargs["serializer"] = BytesCodec(endian="big")
+    elif str(spec.get("serializer", "")).startswith("pcodec"):
+        try:
+            from zarr.codecs.numcodecs import PCodec
+        except ImportError:
+            from numcodecs.zarr3 import PCodec
+        kwargs["serializer"] = {
+            "pcodec": PCodec(),
+            "pcodec12_pages3": PCodec(level=12, equal_pages_up_to=3),
+            "pcodec_classic": PCodec(mode_spec="classic", delta_spec="no_op"),
+        }[spec["serializer"]]
     if "filters" in spec:
         assert spec["filters"] == ["transpose10"]
         kwargs["filters"] = (TransposeCodec(order=(1, 0)),)

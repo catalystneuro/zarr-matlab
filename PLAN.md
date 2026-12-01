@@ -26,7 +26,7 @@ against the Python implementation.
 | Data types | bool, (u)int8–64, float16/32/64, complex64/128 | ✅ full (float16 via conversion, see §5) |
 | String types | variable-length UTF-8 (`string` dtype + `vlen-utf8` codec), `vlen-bytes` | ✅ MATLAB `string` / `uint8` cell |
 | Array→array codecs | `transpose` | ✅ |
-| Array→bytes codecs | `bytes` (endian), `sharding_indexed` | ✅ incl. partial shard reads |
+| Array→bytes codecs | `bytes` (endian), `sharding_indexed`, `numcodecs.pcodec` | ✅ incl. partial shard reads (MEX for pcodec) |
 | Bytes→bytes codecs | `blosc`, `gzip`, `zstd`, `crc32c` | ✅ (MEX for blosc/zstd, see §6) |
 | Fill values | all dtypes incl. NaN/Inf/-0.0, complex, special JSON encodings | ✅ |
 | Chunk grids | `regular` | ✅ |
@@ -182,7 +182,8 @@ Out of scope: `numcodecs.*`-prefixed v3 extension codecs (delta, bz2, lzma,
 fixedscaleoffset, …) that zarr-python can emit via numcodecs wrappers. Opening such an
 array raises a clear "unsupported codec 'numcodecs.delta'" error naming the codec;
 individual ones can be added later as pure-MATLAB codecs (delta and fixedscaleoffset
-are trivial) via the registry if users ask.
+are trivial) via the registry if users ask. `numcodecs.zlib`, `numcodecs.shuffle`, and
+`numcodecs.pcodec` (MEX, linking pcodec's `pco_c` C bindings) are implemented.
 
 Blosc detail that bites everyone: zarr's `blosc` codec frames chunks with the 16-byte
 blosc header and the v3 metadata carries `typesize` — must match zarr-python's
