@@ -20,3 +20,8 @@ release-compatibility = ">=23.1.*"
 output-file-name = "zarr-matlab.mltbx"
 output-folder = "release"
 provider = {name = "Ben Dichter", organization = "CatalystNeuro"}
+
+# Only the package root goes on the path. Without this table PackageTask adds
+# every folder of the package, and the scripts in examples become commands.
+[package.folders]
+path = ["build/package"]
