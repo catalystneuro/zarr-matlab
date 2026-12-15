@@ -74,8 +74,8 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
    `date-released` in `CITATION.cff` on its branch first.
 3. The merge starts `release.yml`. It runs `build-toolbox.yml`, which builds
    the MEX binaries on every platform and packages
-   `zarr-matlab-<version>.mltbx`, and creates a draft GitHub release with the `.mltbx`, the per-platform MEX
-   archives and GitHub's generated notes.
+   `zarr-matlab-<version>.mltbx`, and creates a draft GitHub release with the
+   `.mltbx`, the per-platform MEX archives and GitHub's generated notes.
 4. Edit the notes and publish the draft. GitHub then creates the tag
    `v<version>` on the commit that was built.
 
