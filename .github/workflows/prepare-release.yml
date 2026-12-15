@@ -1,10 +1,9 @@
 name: Prepare release
 
-# Run by hand on main with a version or a bump. The workflow builds the MEX
-# binaries and the .mltbx for that version, commits the version to
-# matlab.toml and CITATION.cff on main, tags that commit and creates a draft
-# GitHub release with the files attached. Publishing the draft is left to a
-# maintainer. With dry_run, nothing is pushed and no release is created.
+# Run by hand on main with a version or a bump. The workflow sets the version
+# in matlab.toml and CITATION.cff on a new branch and opens a pull request.
+# Merging that pull request starts release.yml, which builds the toolbox and
+# creates a draft GitHub release.
 
 on:
   workflow_dispatch:
@@ -16,12 +15,8 @@ on:
       bump:
         description: "Part of the latest release's version to increase when no version is given"
         type: choice
-        options: ["", patch, minor, major]
-        default: ""
-      dry_run:
-        description: "Build and commit without pushing or creating a release"
-        type: boolean
-        default: false
+        options: [none, patch, minor, major]
+        default: none
 
 concurrency:
   group: prepare-release
@@ -32,31 +27,30 @@ defaults:
     shell: bash
 
 jobs:
-  version:
-    name: Determine the version
+  pull-request:
+    name: Open the release pull request
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Determine and check the version
-        id: version
         env:
-          VERSION: ${{ inputs.version }}
+          REQUESTED_VERSION: ${{ inputs.version }}
           BUMP: ${{ inputs.bump }}
-          DRY_RUN: ${{ inputs.dry_run }}
         run: |
-          if [ "$DRY_RUN" != "true" ] && [ "$GITHUB_REF" != "refs/heads/main" ]; then
-            echo "::error::Run this workflow on main, not on ${GITHUB_REF_NAME}, or set dry_run."
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow on main, not on ${GITHUB_REF_NAME}."
             exit 1
           fi
           latestTag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
           latest=${latestTag#v}
-          if [ -n "$VERSION" ]; then
-            version=${VERSION#v}
-          elif [ -n "$BUMP" ]; then
+          if [ -n "$REQUESTED_VERSION" ]; then
+            version=${REQUESTED_VERSION#v}
+          elif [ "$BUMP" != "none" ]; then
             IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
             case "$BUMP" in
               major) version="$((major + 1)).0.0" ;;
@@ -79,71 +73,49 @@ jobs:
             echo "::error::Version ${version} is not later than the latest release ${latest}."
             exit 1
           fi
-          echo "Releasing ${version} (latest release: ${latest:-none})"
-          echo "version=${version}" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Build
-    needs: version
-    uses: ./.github/workflows/build-mex.yml
-    with:
-      version: ${{ needs.version.outputs.version }}
-
-  release:
-    name: Commit, tag and create a draft release
-    needs: [version, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      # The version commit goes on top of the commit that was built. Pushing it
-      # to main is a fast-forward only while main has not moved since the run
-      # started; otherwise the push fails and the run is repeated.
-      # DEPLOY_KEY is needed only if main is protected. Without it, checkout
-      # uses the workflow's token.
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          ssh-key: ${{ secrets.DEPLOY_KEY }}
-      - name: Commit the version and tag it
+          branch="release-v${version}"
+          if git rev-parse -q --verify "refs/remotes/origin/${branch}" > /dev/null; then
+            echo "::error::Branch ${branch} already exists. Merge its pull request, or delete the branch and run this workflow again."
+            exit 1
+          fi
+          echo "Preparing ${version} (latest release: ${latest:-none})"
+          {
+            echo "VERSION=${version}"
+            echo "LATEST_TAG=${latestTag}"
+            echo "BRANCH=${branch}"
+          } >> "$GITHUB_ENV"
+      - name: Commit the version
         run: |
           python3 .github/scripts/set_package_version.py "$VERSION"
           bash .github/scripts/update_citation.sh "$VERSION"
+          git add matlab.toml CITATION.cff
+          if git diff --cached --quiet; then
+            echo "::error::matlab.toml and CITATION.cff on main already hold ${VERSION} and today's date. Run the Release workflow (release.yml) on main instead."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add matlab.toml CITATION.cff
-          # When both files already hold this version and today's date, the
-          # commit that was built is tagged as it is.
-          if git diff --cached --quiet; then
-            echo "matlab.toml and CITATION.cff already hold ${VERSION}; tagging $(git rev-parse --short HEAD)."
-          else
-            git commit -m "chore: release ${VERSION}"
-          fi
-          git tag -a "v${VERSION}" -m "Release v${VERSION}"
+          git switch -c "$BRANCH"
+          git commit -m "chore: release ${VERSION}"
           git show --stat HEAD
-      - uses: actions/download-artifact@v8
-        with:
-          path: release-files
-          merge-multiple: true
-          pattern: "{mltbx,mex-archives}"
-      - name: Push the commit and the tag
-        if: inputs.dry_run != true
-        run: |
-          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
-            git push origin "HEAD:refs/heads/main"
-          fi
-          git push origin "v${VERSION}"
-      - name: Create the draft release
-        if: inputs.dry_run != true
+      - name: Push the branch and open the pull request
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${VERSION}" release-files/* \
-            --draft --verify-tag --title "v${VERSION}" --generate-notes
-      - name: Show what a release would contain
-        if: inputs.dry_run == true
-        run: |
-          echo "Dry run: nothing was pushed and no release was created."
-          ls -la release-files
+          repositoryUrl="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          {
+            echo "Sets the version to ${VERSION} in \`matlab.toml\` and \`CITATION.cff\`."
+            echo
+            if [ -n "$LATEST_TAG" ]; then
+              echo "Changes since the latest release: [${LATEST_TAG}...main](${repositoryUrl}/compare/${LATEST_TAG}...main)"
+              echo
+            fi
+            echo "Merging this pull request starts \`release.yml\`, which builds the toolbox from the merged commit and creates a draft release. The tag \`v${VERSION}\` is created when a maintainer publishes the draft."
+            echo
+            echo "\`date-released\` in \`CITATION.cff\` is the day this pull request was opened. Update it on this branch if the pull request is merged on a later day."
+          } > "${RUNNER_TEMP}/body.md"
+          git push origin "$BRANCH"
+          if ! gh pr create --base main --head "$BRANCH" --title "chore: release ${VERSION}" --body-file "${RUNNER_TEMP}/body.md"; then
+            echo "::error::Branch ${BRANCH} is pushed, but the pull request was not created. Open it by hand: ${repositoryUrl}/compare/main...${BRANCH}?expand=1. GitHub refuses it when the repository setting 'Allow GitHub Actions to create and approve pull requests' is off."
+            exit 1
+          fi

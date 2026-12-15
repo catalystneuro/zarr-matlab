@@ -48,7 +48,8 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
   R2026b or later. A run started by hand
   (`gh workflow run build-mex.yml --ref <branch>`) uploads the `.mltbx` as
   the `mltbx` artifact of the run.
-- `prepare-release.yml` — prepares a release; see [Releasing](#releasing).
+- `prepare-release.yml` and `release.yml` — open the release pull request and
+  create the draft release; see [Releasing](#releasing).
 - Caches: `ci.yml` caches the MATLAB install, the pip packages and the
   static compression libraries. GitHub removes a cache that has not been
   restored for 7 days, and a cache saved by a pull request run can be
@@ -60,29 +61,35 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
 
 ## Releasing
 
-Run the **Prepare release** workflow (`prepare-release.yml`) on `main`, from
-the Actions tab or with
-`gh workflow run prepare-release.yml --ref main -f bump=minor` (or
-`-f version=1.2.3`). It:
+1. Run the **Prepare release** workflow (`prepare-release.yml`) on `main`,
+   from the Actions tab or with
+   `gh workflow run prepare-release.yml --ref main -f bump=minor` (or
+   `-f version=1.2.3`). It checks that the version is later than the latest
+   `v*` tag, sets it in `matlab.toml` and, with today's date, in
+   `CITATION.cff`, and opens the pull request `chore: release <version>` from
+   the branch `release-v<version>`.
+2. Review and merge the pull request. `ci.yml` starts on it after a
+   maintainer selects **Approve workflows to run**, because the workflow's
+   token opened it. If it is merged on a later day than it was opened, update
+   `date-released` in `CITATION.cff` on its branch first.
+3. The merge starts `release.yml`. It runs `build-mex.yml`, which builds the
+   MEX binaries on every platform and packages `zarr-matlab-<version>.mltbx`,
+   and creates a draft GitHub release with the `.mltbx`, the per-platform MEX
+   archives and GitHub's generated notes.
+4. Edit the notes and publish the draft. GitHub then creates the tag
+   `v<version>` on the commit that was built.
 
-1. checks the version: it must be later than the latest `v*` tag, and its
-   tag must not exist;
-2. runs `build-mex.yml`, which builds the MEX binaries on every platform and
-   packages `zarr-matlab-<version>.mltbx` with that version;
-3. sets the version in `matlab.toml` and the version and release date in
-   `CITATION.cff` (`.github/scripts/set_package_version.py` and
-   `.github/scripts/update_citation.sh`), commits them to `main` as
-   `chore: release <version>` if they changed, and tags that commit
-   `v<version>`;
-4. creates a draft GitHub release with the `.mltbx` and the per-platform MEX
-   archives attached and GitHub's generated notes. Edit the notes and
-   publish the draft.
+`release.yml` runs for every change to `matlab.toml` or `CITATION.cff` on
+`main`, and stops when the version in `matlab.toml` already has a tag or a
+draft release. A release pull request written by hand therefore works too. If
+the build fails, merge the fix and run
+`gh workflow run release.yml --ref main`. To rebuild a draft, delete the draft
+and run the same command.
 
-The push to `main` fails if `main` moved after the run started; run the
-workflow again. `-f dry_run=true` builds and commits without pushing or
-creating a release, also on other branches. The workflow pushes with the
-`DEPLOY_KEY` secret when it is set, which is needed only if `main` is
-protected.
+`prepare-release.yml` can open the pull request only when **Allow GitHub
+Actions to create and approve pull requests** is on, under Settings > Actions >
+General. When it is off, the run fails after pushing the branch, and its error
+message links to the page that opens the pull request by hand.
 
 `matlab.toml` defines the package: its name `zarr` (a MATLAB identifier, as
 the MATLAB Package Manager requires), its `id`, which must stay the same so

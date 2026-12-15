@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Copied from ehennestad/matbox-actions, update-citation/update_citation.sh
-# at commit ccf233006fa7f11e109ecdef9fca39a7f81ccbd0, so that the release job,
-# which can push to main, runs only code from this repository.
+# at commit ccf233006fa7f11e109ecdef9fca39a7f81ccbd0, so that
+# prepare-release.yml, whose token can write to the repository, runs only code
+# from this repository.
 # Update the release-specific fields of the CITATION.cff in the repository root.
 #
 # Usage: update_citation.sh <version_number>

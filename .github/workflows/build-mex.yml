@@ -4,18 +4,13 @@ name: Build MEX binaries
 # platform by compiling natively on each runner against statically linked
 # libraries, then packages the toolbox with the binaries of every platform.
 # A run started by hand uploads the .mltbx as the "mltbx" artifact.
-# prepare-release.yml calls this workflow with the version to release.
+# release.yml calls this workflow and attaches its artifacts to the release.
 # Note: Intel macOS (mexmaci64) is not built here — GitHub retired Intel
 # macOS runners; Intel Mac users build locally with tools/build_mex.m.
 
 on:
   workflow_dispatch:
   workflow_call:
-    inputs:
-      version:
-        description: "Package version to write into matlab.toml before packaging; empty keeps the version in matlab.toml"
-        type: string
-        default: ""
 
 jobs:
   build:
@@ -65,13 +60,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Set the version
-        env:
-          VERSION: ${{ inputs.version }}
+      - name: Read the version in matlab.toml
         run: |
-          if [ -n "$VERSION" ]; then
-            python3 .github/scripts/set_package_version.py "$VERSION"
-          fi
           version=$(python3 .github/scripts/set_package_version.py)
           echo "VERSION=${version}" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v8
@@ -113,8 +103,9 @@ jobs:
           name: mltbx
           path: zarr-matlab-*.mltbx
           if-no-files-found: error
+      # The name must not match "mex-*", the pattern this job downloads.
       - uses: actions/upload-artifact@v7
         with:
-          name: mex-archives
+          name: platform-archives
           path: mex-archives/*.zip
           if-no-files-found: error
