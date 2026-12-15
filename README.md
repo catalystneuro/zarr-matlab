@@ -186,12 +186,12 @@ output with zarr-python. The interop test looks for python in `.venv/bin/python`
 
 ## Citation
 
-If you use zarr-matlab in your research, please cite it (see
-[`CITATION.cff`](CITATION.cff), or use GitHub's "Cite this repository"
-button):
+If you use zarr-matlab in your research, please cite it with the version
+you used. [`CITATION.cff`](CITATION.cff) holds the version and release date
+of the latest release, and GitHub's "Cite this repository" button formats it:
 
-> Dichter, B. (2026). *zarr-matlab: Zarr v3 for MATLAB* (Version 0.5.0)
-> [Computer software]. https://github.com/catalystneuro/zarr-matlab
+> Dichter, B. (2026). *zarr-matlab: Zarr v3 for MATLAB* [Computer software].
+> https://github.com/catalystneuro/zarr-matlab
 
 ## Contributing / roadmap
 
