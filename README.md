@@ -31,7 +31,7 @@ written by either implementation reads back identically in the other.
 > dtype coverage (incl. complex, float16, variable-length strings,
 > datetime64), consolidated metadata, zip/HTTP stores, native MATLAB
 > indexing, and an installer with prebuilt compression codecs — with
-> byte-level zarr-python round trips verified in CI on every commit to `main`. See
+> byte-level zarr-python round trips verified in CI on every commit. See
 > [PLAN.md](PLAN.md) for the roadmap.
 
 ## Installation

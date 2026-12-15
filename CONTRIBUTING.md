@@ -54,17 +54,10 @@ run_tests(Tags="Interop")
 
 ## CI
 
-- `ci.yml` — two jobs. The platforms are Linux, Windows and macOS with the
-  latest MATLAB release, plus Linux with R2023a.
-  - `test` runs `run_tests(ExcludeTags="Interop")` on every platform, for
-    every commit to a pull request and to `main`.
-  - `interop` runs `run_tests(Tags="Interop")`. On a pull request it runs on
-    Linux with the latest release, and only when the pull request is not a
-    draft. On `main`, every Monday and in runs started by hand it runs on
-    every platform.
-
-  Open a pull request as a draft to get only the `test` job while you work.
-  Marking it ready for review starts `interop`.
+- `ci.yml` — runs every test, including the interop tests, on Linux, Windows
+  and macOS with the latest MATLAB release, plus Linux with R2023a. It runs
+  for every commit to a pull request and to `main`, and every Monday, which
+  tests against the newest zarr-python.
 - `build-mex.yml` — builds relocatable MEX binaries on all platforms, copies
   them into `+zarr/+internal` and runs `buildtool package` with MATLAB
   R2026b or later. A run started by hand

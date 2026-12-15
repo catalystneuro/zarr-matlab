@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    # ready_for_review starts the interop job, which skips draft pull requests.
-    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
+    # Weekly, because pip installs the newest zarr-python, and a release of it
+    # can break the interop tests without a commit here.
     - cron: "0 4 * * 1"     # Mondays at 04:00 UTC
   workflow_dispatch:
 
@@ -17,7 +17,6 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Every test except the round trips with zarr-python.
   test:
     name: MATLAB ${{ matrix.release }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -37,6 +36,14 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/native-libs
+
+      - name: Set up Python with zarr
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/ci.yml
+      - run: pip install "zarr>=3.4" numpy numcodecs pcodec
 
       # Restores the MATLAB install from the Actions cache on later runs.
       # (A containerized alternative exists — mathworks/matlab Docker images —
@@ -59,9 +66,9 @@ jobs:
       - name: Run test suite
         uses: matlab-actions/run-command@v3
         with:
-          command: >-
-            cd(getenv('GITHUB_WORKSPACE'));
-            addpath(fullfile(pwd, 'tools')); run_tests(ExcludeTags="Interop")
+          command: cd(getenv('GITHUB_WORKSPACE')); run tools/run_tests.m
+        env:
+          ZARR_MATLAB_PYTHON: python
 
       - name: Upload code coverage report to Codecov
         if: matrix.os == 'ubuntu-latest' && matrix.release == 'latest'
@@ -70,56 +77,3 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: docs/reports/codecoverage.xml
           fail_ci_if_error: false
-
-  # The round trips with zarr-python. The bytes on disk do not depend on the
-  # platform, so a pull request runs them on one leg. The MEX codecs and the
-  # path handling do, so main, the weekly run and manual runs use every leg.
-  interop:
-    name: Interop, MATLAB ${{ matrix.release }} on ${{ matrix.os }}
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: >-
-          ${{ fromJSON(github.event_name == 'pull_request'
-          && '[{"os": "ubuntu-latest", "release": "latest"}]'
-          || '[{"os": "ubuntu-latest", "release": "latest"},
-          {"os": "ubuntu-latest", "release": "R2023a"},
-          {"os": "windows-latest", "release": "latest"},
-          {"os": "macos-latest", "release": "latest"}]') }}
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/native-libs
-
-      - name: Set up Python with zarr
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: .github/workflows/ci.yml
-      - run: pip install "zarr>=3.4" numpy numcodecs pcodec
-
-      - name: Set up MATLAB
-        uses: matlab-actions/setup-matlab@v3
-        with:
-          release: ${{ matrix.release }}
-          cache: true
-
-      - name: Build MEX codecs
-        uses: matlab-actions/run-command@v3
-        with:
-          command: >-
-            cd(getenv('GITHUB_WORKSPACE'));
-            setenv('ZARR_MATLAB_LIBS', fullfile(pwd, 'native'));
-            addpath(fullfile(pwd, 'tools')); build_mex
-
-      - name: Run interop tests
-        uses: matlab-actions/run-command@v3
-        with:
-          command: >-
-            cd(getenv('GITHUB_WORKSPACE'));
-            addpath(fullfile(pwd, 'tools')); run_tests(Tags="Interop")
-        env:
-          ZARR_MATLAB_PYTHON: python

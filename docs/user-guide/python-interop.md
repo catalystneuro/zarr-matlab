@@ -5,8 +5,8 @@ library's design contract: CI round-trips 51 cases, listed in
 [`tools/interop_cases.py`](https://github.com/catalystneuro/zarr-matlab/blob/main/tools/interop_cases.py),
 through zarr-python and back. They cover the data types, codecs and sharding
 layouts. A second round trip covers zip stores and consolidated metadata. Both
-run on pull requests that are ready for review, on every commit to `main` and
-weekly. This page covers the conventions you need to move data between the two.
+run on every commit. This page covers the conventions you need to move data
+between the two.
 
 ## Shapes are preserved, not flipped
 

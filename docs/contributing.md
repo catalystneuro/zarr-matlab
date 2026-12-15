@@ -7,10 +7,6 @@ ground rules. The short version:
 - Every change keeps `run tools/run_tests.m` green, including the
   bidirectional zarr-python interop tests. For a quick local run without
   them, add `tools` to the path and call `run_tests(ExcludeTags="Interop")`.
-- Open pull requests as drafts while you work: CI then runs only the tests
-  without zarr-python. Marking a pull request ready for review also starts the
-  interop tests, on Linux. `main` and a weekly run cover Linux, Windows and
-  macOS.
 - New dtypes/codecs/features come with interop cases in
   `tools/interop_cases.py` + `tools/interop_matlab.m` proving both
   directions.
