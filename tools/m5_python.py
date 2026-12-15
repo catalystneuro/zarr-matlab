@@ -1,7 +1,10 @@
 """M5 interop: zip store + consolidated metadata, python side.
 
-Usage: m5_python.py write   -> scratch/m5_py.zip, scratch/m5_py_cons
-       m5_python.py verify  -> checks scratch/m5_ml.zip, scratch/m5_ml_cons
+Usage: m5_python.py write <workdir>   -> writes m5_py.zip and m5_py_cons
+       m5_python.py verify <workdir>  -> checks m5_ml.zip and m5_ml_cons
+
+<workdir> is an existing folder. Between the two steps, tools/m5_check.m
+checks the python-written stores in it and writes the m5_ml ones.
 """
 import pathlib
 import shutil
@@ -14,8 +17,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from interop_cases import pattern
 
 
-def write():
-    p = pathlib.Path("scratch/m5_py.zip")
+def write(workdir):
+    p = workdir / "m5_py.zip"
     p.unlink(missing_ok=True)
     zs = zarr.storage.ZipStore(str(p), mode="w")
     g = zarr.create_group(zs, attributes={"kind": "zipped"})
@@ -26,7 +29,7 @@ def write():
     s[:] = ["alpha", "beta", "", "delta"]
     zs.close()
 
-    root = pathlib.Path("scratch/m5_py_cons")
+    root = workdir / "m5_py_cons"
     shutil.rmtree(root, ignore_errors=True)
     store = zarr.storage.LocalStore(str(root))
     g = zarr.create_group(store, attributes={"title": "consolidated"})
@@ -39,15 +42,15 @@ def write():
     print("python wrote m5 fixtures")
 
 
-def verify():
-    zs = zarr.storage.ZipStore("scratch/m5_ml.zip", mode="r")
+def verify(workdir):
+    zs = zarr.storage.ZipStore(str(workdir / "m5_ml.zip"), mode="r")
     g = zarr.open_group(zs, mode="r")
     assert g.attrs["kind"] == "zipped"
     np.testing.assert_array_equal(g["data"][...], pattern((6, 8), "float64"))
     assert list(g["labels"][:]) == ["alpha", "beta", "", "delta"]
     zs.close()
 
-    g = zarr.open_consolidated("scratch/m5_ml_cons")
+    g = zarr.open_consolidated(str(workdir / "m5_ml_cons"))
     assert g.metadata.consolidated_metadata is not None, "consolidated missing"
     assert g.attrs["title"] == "consolidated"
     np.testing.assert_array_equal(g["x"][...], np.asarray(magic4(), dtype="float64"))
@@ -60,4 +63,7 @@ def magic4():
 
 
 if __name__ == "__main__":
-    write() if sys.argv[1] == "write" else verify()
+    steps = {"write": write, "verify": verify}
+    if len(sys.argv) != 3 or sys.argv[1] not in steps:
+        sys.exit("usage: m5_python.py write|verify <workdir>")
+    steps[sys.argv[1]](pathlib.Path(sys.argv[2]))

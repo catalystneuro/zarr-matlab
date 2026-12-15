@@ -1,10 +1,18 @@
-function m5_check()
+function m5_check(workdir)
 %M5_CHECK ZipStore + consolidated metadata, MATLAB side.
-%   Step A (after python wrote scratch/m5_py.zip and scratch/m5_py_cons):
-%   verify both, then write scratch/m5_ml.zip and consolidate scratch/m5_ml_cons.
+%   M5_CHECK(WORKDIR) verifies m5_py.zip and m5_py_cons in the folder
+%   WORKDIR, which "tools/m5_python.py write WORKDIR" wrote. It then writes
+%   m5_ml.zip and m5_ml_cons there, which "tools/m5_python.py verify WORKDIR"
+%   checks. The tools folder must be on the path.
+
+arguments
+    workdir (1,1) string {mustBeFolder}
+end
+
+consolidatedPath = fullfile(workdir, "m5_ml_cons");
 
 % --- read python-written zip store -------------------------------------
-zs = zarr.stores.ZipStore("scratch/m5_py.zip");
+zs = zarr.stores.ZipStore(fullfile(workdir, "m5_py.zip"));
 g = zarr.open(zs);
 z = g.item("data");
 assert(isequal(z.read(), interop_pattern([6 8], "float64")), 'zip read data');
@@ -14,7 +22,7 @@ assert(isequal(sarr.read(), ["alpha"; "beta"; ""; "delta"]), 'zip vlen strings')
 zs.close();
 
 % --- read python-consolidated store, verify no per-child reads ----------
-probe = ProbeLocalStore("scratch/m5_py_cons");
+probe = ProbeLocalStore(fullfile(workdir, "m5_py_cons"));
 root = zarr.open(probe);
 assert(~isempty(root.meta.consolidated), 'consolidated parsed');
 probe.resetCount();
@@ -26,7 +34,7 @@ assert(probe.nGets == 0, 'no store reads for consolidated lookups');
 assert(isequal(y.read(), interop_pattern([3 3], "int32")), 'consolidated data read');
 
 % --- write our own zip + consolidated for python to verify --------------
-ws = zarr.stores.ZipStore("scratch/m5_ml.zip", Mode="w");
+ws = zarr.stores.ZipStore(fullfile(workdir, "m5_ml.zip"), Mode="w");
 zarr.create_group(ws, Attributes=struct('kind', 'zipped'));
 z2 = zarr.create(ws, [6 8], "float64", Path="data", ChunkShape=[3 4], ...
     Codecs={zarr.codecs.ZstdCodec(3)});
@@ -35,8 +43,8 @@ s2 = zarr.create(ws, 4, "string", Path="labels", ChunkShape=2);
 s2(:) = ["alpha"; "beta"; ""; "delta"];
 ws.close();
 
-if isfolder("scratch/m5_ml_cons"), rmdir("scratch/m5_ml_cons", 's'); end
-ls = zarr.stores.LocalStore("scratch/m5_ml_cons");
+if isfolder(consolidatedPath), rmdir(consolidatedPath, 's'); end
+ls = zarr.stores.LocalStore(consolidatedPath);
 zarr.create_group(ls, Attributes=struct('title', 'consolidated'));
 zarr.create(ls, [4 4], "float64", Path="x", ChunkShape=[2 2]).write(magic(4));
 zarr.create(ls, [3 3], "int32", Path="sub/y", ChunkShape=[3 3]).write( ...
