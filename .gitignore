@@ -8,3 +8,6 @@ tests/fixtures/
 site/
 .DS_Store
 docs/reports/
+build/
+release/
+.buildtool/
