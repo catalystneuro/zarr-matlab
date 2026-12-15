@@ -58,11 +58,11 @@ run_tests(Tags="Interop")
   and macOS with the latest MATLAB release, plus Linux with R2023a. It runs
   for every commit to a pull request and to `main`, and every Monday, which
   tests against the newest zarr-python.
-- `build-mex.yml` — builds relocatable MEX binaries on all platforms, copies
-  them into `+zarr/+internal` and runs `buildtool package` with MATLAB
-  R2026b or later. A run started by hand
-  (`gh workflow run build-mex.yml --ref <branch>`) uploads the `.mltbx` as
-  the `mltbx` artifact of the run.
+- `build-toolbox.yml` — builds the toolbox package. It compiles relocatable
+  MEX binaries on all platforms, copies them into `+zarr/+internal` and runs
+  `buildtool package` with MATLAB R2026b or later. A run started by hand
+  (`gh workflow run build-toolbox.yml --ref <branch>`) uploads the `.mltbx`
+  as the `mltbx` artifact of the run.
 - `prepare-release.yml` and `release.yml` — open the release pull request and
   create the draft release; see [Releasing](#releasing).
 - Caches: `ci.yml` caches the MATLAB install, the pip packages and the
@@ -87,10 +87,10 @@ run_tests(Tags="Interop")
    maintainer selects **Approve workflows to run**, because the workflow's
    token opened it. If it is merged on a later day than it was opened, update
    `date-released` in `CITATION.cff` on its branch first.
-3. The merge starts `release.yml`. It runs `build-mex.yml`, which builds the
-   MEX binaries on every platform and packages `zarr-matlab-<version>.mltbx`,
-   and creates a draft GitHub release with the `.mltbx`, the per-platform MEX
-   archives and GitHub's generated notes.
+3. The merge starts `release.yml`. It runs `build-toolbox.yml`, which builds
+   the MEX binaries on every platform and packages
+   `zarr-matlab-<version>.mltbx`, and creates a draft GitHub release with the
+   `.mltbx`, the per-platform MEX archives and GitHub's generated notes.
 4. Edit the notes and publish the draft. GitHub then creates the tag
    `v<version>` on the commit that was built.
 

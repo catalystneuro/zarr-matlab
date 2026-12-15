@@ -64,7 +64,7 @@ jobs:
     name: Build
     needs: version
     if: needs.version.outputs.unreleased == 'true'
-    uses: ./.github/workflows/build-mex.yml
+    uses: ./.github/workflows/build-toolbox.yml
 
   release:
     name: Create a draft release
