@@ -1,0 +1,121 @@
+name: Prepare release
+
+# Run by hand on main with a version or a bump. The workflow sets the version
+# in matlab.toml and CITATION.cff on a new branch and opens a pull request.
+# Merging that pull request starts release.yml, which builds the toolbox and
+# creates a draft GitHub release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version in major.minor.patch form; leave empty to use bump"
+        type: string
+        default: ""
+      bump:
+        description: "Part of the latest release's version to increase when no version is given"
+        type: choice
+        options: [none, patch, minor, major]
+        default: none
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pull-request:
+    name: Open the release pull request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Determine and check the version
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow on main, not on ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+          latestTag=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          latest=${latestTag#v}
+          if [ -n "$REQUESTED_VERSION" ]; then
+            version=${REQUESTED_VERSION#v}
+          elif [ "$BUMP" != "none" ]; then
+            IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+            case "$BUMP" in
+              major) version="$((major + 1)).0.0" ;;
+              minor) version="${major}.$((minor + 1)).0" ;;
+              patch) version="${major}.${minor}.$((patch + 1))" ;;
+            esac
+          else
+            echo "::error::Give a version or a bump."
+            exit 1
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version '$version' is not in major.minor.patch form."
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v${version}" > /dev/null; then
+            echo "::error::Tag v${version} already exists."
+            exit 1
+          fi
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)" != "$version" ]; then
+            echo "::error::Version ${version} is not later than the latest release ${latest}."
+            exit 1
+          fi
+          branch="release-v${version}"
+          if git rev-parse -q --verify "refs/remotes/origin/${branch}" > /dev/null; then
+            echo "::error::Branch ${branch} already exists. Merge its pull request, or delete the branch and run this workflow again."
+            exit 1
+          fi
+          echo "Preparing ${version} (latest release: ${latest:-none})"
+          {
+            echo "VERSION=${version}"
+            echo "LATEST_TAG=${latestTag}"
+            echo "BRANCH=${branch}"
+          } >> "$GITHUB_ENV"
+      - name: Commit the version
+        run: |
+          python3 .github/scripts/set_package_version.py "$VERSION"
+          bash .github/scripts/update_citation.sh "$VERSION"
+          git add matlab.toml CITATION.cff
+          if git diff --cached --quiet; then
+            echo "::error::matlab.toml and CITATION.cff on main already hold ${VERSION} and today's date. Run the Release workflow (release.yml) on main instead."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -m "chore: release ${VERSION}"
+          git show --stat HEAD
+      - name: Push the branch and open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repositoryUrl="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          {
+            echo "Sets the version to ${VERSION} in \`matlab.toml\` and \`CITATION.cff\`."
+            echo
+            if [ -n "$LATEST_TAG" ]; then
+              echo "Changes since the latest release: [${LATEST_TAG}...main](${repositoryUrl}/compare/${LATEST_TAG}...main)"
+              echo
+            fi
+            echo "Merging this pull request starts \`release.yml\`, which builds the toolbox from the merged commit and creates a draft release. The tag \`v${VERSION}\` is created when a maintainer publishes the draft."
+            echo
+            echo "\`date-released\` in \`CITATION.cff\` is the day this pull request was opened. Update it on this branch if the pull request is merged on a later day."
+          } > "${RUNNER_TEMP}/body.md"
+          git push origin "$BRANCH"
+          if ! gh pr create --base main --head "$BRANCH" --title "chore: release ${VERSION}" --body-file "${RUNNER_TEMP}/body.md"; then
+            echo "::error::Branch ${BRANCH} is pushed, but the pull request was not created. Open it by hand: ${repositoryUrl}/compare/main...${BRANCH}?expand=1. GitHub refuses it when the repository setting 'Allow GitHub Actions to create and approve pull requests' is off."
+            exit 1
+          fi

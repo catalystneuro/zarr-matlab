@@ -1,0 +1,90 @@
+name: Release
+
+# Runs when a change to matlab.toml or CITATION.cff reaches main, normally by
+# merging the pull request that prepare-release.yml opens. If the version in
+# matlab.toml has neither a tag nor a release yet, the workflow builds the MEX
+# binaries and the .mltbx from that commit and creates a draft GitHub release
+# with the files attached. A maintainer publishes the draft, and GitHub then
+# creates the tag. Run the workflow by hand on main to retry a failed release.
+
+on:
+  push:
+    branches: [main]
+    paths: [matlab.toml, CITATION.cff]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Check for an unreleased version
+    runs-on: ubuntu-latest
+    # GitHub lists draft releases only for a token that can write contents.
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      unreleased: ${{ steps.version.outputs.unreleased }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read the version and look for its tag and release
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Run this workflow on main, not on ${GITHUB_REF_NAME}."
+            exit 1
+          fi
+          version=$(python3 .github/scripts/set_package_version.py)
+          releases=$(gh release list --limit 100 --json tagName --jq '.[].tagName')
+          unreleased=true
+          if git rev-parse -q --verify "refs/tags/v${version}" > /dev/null; then
+            echo "::notice::Tag v${version} exists. Nothing to release."
+            unreleased=false
+          elif grep -Fxq "v${version}" <<< "$releases"; then
+            echo "::notice::A draft release v${version} exists. Delete it and run this workflow again to rebuild it."
+            unreleased=false
+          fi
+          {
+            echo "version=${version}"
+            echo "unreleased=${unreleased}"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build
+    needs: version
+    if: needs.version.outputs.unreleased == 'true'
+    uses: ./.github/workflows/build-mex.yml
+
+  release:
+    name: Create a draft release
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: release-files
+          merge-multiple: true
+          pattern: "{mltbx,platform-archives}"
+      # --target is the commit that was built. GitHub tags it when the draft
+      # is published.
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          gh release create "v${VERSION}" release-files/* \
+            --draft --target "$GITHUB_SHA" --title "v${VERSION}" --generate-notes
