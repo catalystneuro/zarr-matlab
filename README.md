@@ -31,7 +31,7 @@ written by either implementation reads back identically in the other.
 > dtype coverage (incl. complex, float16, variable-length strings,
 > datetime64), consolidated metadata, zip/HTTP stores, native MATLAB
 > indexing, and an installer with prebuilt compression codecs — with
-> byte-level zarr-python round trips verified in CI on every commit. See
+> byte-level zarr-python round trips verified in CI on every commit to `main`. See
 > [PLAN.md](PLAN.md) for the roadmap.
 
 ## Installation
@@ -177,12 +177,14 @@ copy-free).
 matlab -batch "cd zarr-matlab; run tools/run_tests.m"
 ```
 
-runs the full `matlab.unittest` suite in `tests/`, including a bidirectional
-interop test that has zarr-python write a store covering every dtype × codec ×
-sharding combination for MATLAB to verify, then verifies MATLAB's mirror
-output with zarr-python. The interop test looks for python in `.venv/bin/python`
-(create with `python3 -m venv .venv && .venv/bin/pip install "zarr>=3.4"`) or
-`$ZARR_MATLAB_PYTHON`, and skips cleanly when unavailable.
+runs the full `matlab.unittest` suite in `tests/`, including two interop tests.
+In each, zarr-python writes stores that MATLAB verifies, and MATLAB writes
+stores that zarr-python verifies. One covers the data type, codec and sharding
+cases in `tools/interop_cases.py`, the other zip stores and consolidated
+metadata. They look for python in `$ZARR_MATLAB_PYTHON`, then
+`.venv/bin/python` (create with `python3 -m venv .venv && .venv/bin/pip install
+"zarr>=3.4" numpy pcodec`), then `python3`, and skip cleanly when none has
+zarr ≥ 3.4. `run_tests(ExcludeTags="Interop")` leaves them out.
 
 ## Citation
 
