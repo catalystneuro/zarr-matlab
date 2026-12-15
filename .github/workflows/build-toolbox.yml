@@ -1,8 +1,8 @@
-name: Build MEX binaries
+name: Build toolbox
 
-# Builds relocatable MEX codecs (zstd, blosc, crc32c, pcodec) for every
-# platform by compiling natively on each runner against statically linked
-# libraries, then packages the toolbox with the binaries of every platform.
+# Builds the toolbox package (.mltbx) with the MEX codecs (zstd, blosc,
+# crc32c, pcodec) of every platform. The MEX binaries are relocatable: each
+# runner compiles them natively against statically linked libraries.
 # A run started by hand uploads the .mltbx as the "mltbx" artifact.
 # release.yml calls this workflow and attaches its artifacts to the release.
 # Note: Intel macOS (mexmaci64) is not built here — GitHub retired Intel
