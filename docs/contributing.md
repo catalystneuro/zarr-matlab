@@ -5,7 +5,8 @@ in the repository for the development setup, test workflow, and design
 ground rules. The short version:
 
 - Every change keeps `run tools/run_tests.m` green, including the
-  bidirectional zarr-python interop tests.
+  bidirectional zarr-python interop tests. For a quick local run without
+  them, add `tools` to the path and call `run_tests(ExcludeTags="Interop")`.
 - New dtypes/codecs/features come with interop cases in
   `tools/interop_cases.py` + `tools/interop_matlab.m` proving both
   directions.

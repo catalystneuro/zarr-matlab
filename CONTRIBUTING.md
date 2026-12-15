@@ -8,7 +8,7 @@ suite green, including the zarr-python interoperability tests.
 1. Clone and add the repo root to your MATLAB path.
 2. Python side (for interop tests):
    ```bash
-   python3 -m venv .venv && .venv/bin/pip install "zarr>=3.4" numpy
+   python3 -m venv .venv && .venv/bin/pip install "zarr>=3.4" numpy pcodec
    ```
 3. MEX codecs (zstd/blosc/fast crc32c) — optional but recommended:
    ```matlab
@@ -24,9 +24,21 @@ run tools/run_tests.m
 ```
 
 This runs `tests/` with `matlab.unittest`, including `TestPythonInterop`,
-which drives a three-step round trip (zarr-python writes → MATLAB verifies &
-writes → zarr-python verifies). It uses `.venv/bin/python` or
-`$ZARR_MATLAB_PYTHON`, and skips cleanly if neither has zarr ≥ 3.4.
+which has the test tag `Interop`. Its two tests each drive a three-step round
+trip (zarr-python writes → MATLAB verifies & writes → zarr-python verifies):
+`bidirectional` covers the cases in `tools/interop_cases.py`, and
+`zipAndConsolidated` covers `ZipStore` and consolidated metadata. They use
+`$ZARR_MATLAB_PYTHON`, `.venv/bin/python` or `python3`, whichever first has
+zarr ≥ 3.4, and skip cleanly if none has.
+
+For a quick local run, leave the interop tests out. To run only them, select
+the tag:
+
+```matlab
+addpath tools
+run_tests(ExcludeTags="Interop")
+run_tests(Tags="Interop")
+```
 
 ## Design ground rules
 
@@ -42,7 +54,10 @@ writes → zarr-python verifies). It uses `.venv/bin/python` or
 
 ## CI
 
-- `ci.yml` — test matrix (Linux/Windows/macOS × latest, plus R2023a).
+- `ci.yml` — runs every test, including the interop tests, on Linux, Windows
+  and macOS with the latest MATLAB release, plus Linux with R2023a. It runs
+  for every commit to a pull request and to `main`, and every Monday, which
+  tests against the newest zarr-python.
 - `build-toolbox.yml` — builds the toolbox package. It compiles relocatable
   MEX binaries on all platforms, copies them into `+zarr/+internal` and runs
   `buildtool package` with MATLAB R2026b or later. A run started by hand

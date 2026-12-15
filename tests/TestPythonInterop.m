@@ -1,6 +1,7 @@
-classdef TestPythonInterop < matlab.unittest.TestCase
+classdef (TestTags = {'Interop'}) TestPythonInterop < matlab.unittest.TestCase
     %Bidirectional interop against zarr-python (skipped if no python env).
-    %   Uses the project .venv (see README) or the ZARR_MATLAB_PYTHON env var.
+    %   Uses the project .venv (see CONTRIBUTING.md) or the
+    %   ZARR_MATLAB_PYTHON env var.
 
     properties
         python
@@ -10,6 +11,8 @@ classdef TestPythonInterop < matlab.unittest.TestCase
     methods (TestClassSetup)
         function findPython(tc)
             tc.root = fileparts(fileparts(mfilename('fullpath')));
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture( ...
+                fullfile(tc.root, 'tools')));
             candidates = [string(getenv('ZARR_MATLAB_PYTHON')), ...
                 fullfile(tc.root, '.venv', 'bin', 'python'), "python3"];
             tc.python = "";
@@ -37,26 +40,41 @@ classdef TestPythonInterop < matlab.unittest.TestCase
 
     methods (Test)
         function bidirectional(tc)
-            work = fullfile(tempdir, "zm_interop_" + string(feature('getpid')));
-            cleaner = onCleanup(@() rmdirIf(work));
-            mkdir(work);
-            pyStore = fullfile(work, 'py_store');
-            mlStore = fullfile(work, 'ml_store');
-            toolsDir = fullfile(tc.root, 'tools');
+            [work, cleaner] = makeWorkFolder(); %#ok<ASGLU>
+            pyStore = fullfile(work, "py_store");
+            mlStore = fullfile(work, "ml_store");
 
-            run_py = @(script, arg) system( ...
-                "cd """ + toolsDir + """ && """ + tc.python + """ " + script + " """ + arg + """");
-
-            [status, out] = run_py("interop_write.py", pyStore);
-            tc.assertEqual(status, 0, out);
-
-            addpath(toolsDir);
+            tc.runPython("interop_write.py", pyStore);
             interop_matlab(char(pyStore), char(mlStore));  % asserts internally
+            tc.runPython("interop_verify.py", mlStore);
+        end
 
-            [status, out] = run_py("interop_verify.py", mlStore);
+        function zipAndConsolidated(tc)
+            [work, cleaner] = makeWorkFolder(); %#ok<ASGLU>
+
+            tc.runPython("m5_python.py", "write", work);
+            m5_check(work);  % asserts internally
+            tc.runPython("m5_python.py", "verify", work);
+        end
+    end
+
+    methods (Access = private)
+        function runPython(tc, script, varargin)
+            %Run a script in tools/ and assert that it exits with status 0.
+            toolsDir = fullfile(tc.root, 'tools');
+            quoted = join("""" + [varargin{:}] + """", " ");
+            [status, out] = system("cd """ + toolsDir + """ && """ + ...
+                tc.python + """ " + script + " " + quoted);
             tc.assertEqual(status, 0, out);
         end
     end
+end
+
+function [folder, cleaner] = makeWorkFolder()
+%Create a temporary folder that is deleted when CLEANER is cleared.
+folder = string(tempname);
+mkdir(folder);
+cleaner = onCleanup(@() rmdirIf(folder));
 end
 
 function rmdirIf(p)

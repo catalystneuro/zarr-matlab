@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly, because pip installs the newest zarr-python, and a release of it
+    # can break the interop tests without a commit here.
+    - cron: "0 4 * * 1"     # Mondays at 04:00 UTC
   workflow_dispatch:
 
 concurrency:
